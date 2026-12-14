@@ -115,9 +115,18 @@ class FlutterAmapPositionPlugin : FlutterPlugin, ActivityAware, MethodChannel.Me
 
     private fun initialize(call: MethodCall, result: MethodChannel.Result) {
         if (call.argument<Boolean>("privacyAgreed") != true) {
+            val wasInitialized = initialized
             initialized = false
             privacyDeclined = true
             active?.let { fail(it, "privacy_not_agreed") }
+            if (wasInitialized) {
+                try {
+                    AMapLocationClient.updatePrivacyAgree(app, false)
+                } catch (_: Exception) {
+                    result.error("sdk_failure", null, null)
+                    return
+                }
+            }
             result.error("privacy_not_agreed", null, null)
             return
         }

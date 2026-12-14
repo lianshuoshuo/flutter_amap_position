@@ -140,10 +140,19 @@ export default class FlutterAmapPositionPlugin implements FlutterPlugin, MethodC
   private initialize(call: MethodCall, result: MethodResult): void {
     const request = this.active;
     if (call.argument('privacyAgreed') !== true) {
+      const wasInitialized = this.initialized;
       this.initialized = false;
       this.privacyDeclined = true;
       if (request) {
         this.fail(request, 'privacy_not_agreed');
+      }
+      if (wasInitialized && this.app) {
+        try {
+          AMapLocationManagerImpl.updatePrivacyAgree(AMapPrivacyAgreeStatus.NotAgree, this.app);
+        } catch (error) {
+          result.error('sdk_failure', null, this.details((error as BusinessError).code));
+          return;
+        }
       }
       result.error('privacy_not_agreed', null, null);
       return;

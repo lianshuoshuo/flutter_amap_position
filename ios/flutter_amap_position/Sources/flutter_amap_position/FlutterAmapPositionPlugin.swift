@@ -82,9 +82,11 @@ public final class FlutterAmapPositionPlugin: NSObject, FlutterPlugin, AMapLocat
 
     private func initialize(_ args: [String: Any]?, result: FlutterResult) {
         guard args?["privacyAgreed"] as? Bool == true else {
+            let wasInitialized = initialized
             initialized = false
             privacyDeclined = true
             if let request = active { fail(request, "privacy_not_agreed") }
+            if wasInitialized { AMapLocationManager.updatePrivacyAgree(.notAgree) }
             result(failure("privacy_not_agreed"))
             return
         }
@@ -100,7 +102,15 @@ public final class FlutterAmapPositionPlugin: NSObject, FlutterPlugin, AMapLocat
         }
         AMapLocationManager.updatePrivacyShow(.didShow, privacyInfo: .didContain)
         AMapLocationManager.updatePrivacyAgree(.didAgree)
-        AMapServices.shared().apiKey = key
+        guard let services = AMapServices.shared() else {
+            result(failure("sdk_failure"))
+            return
+        }
+        if let existing = services.apiKey, !existing.isEmpty, existing != key {
+            result(failure("initialization_conflict"))
+            return
+        }
+        if services.apiKey != key { services.apiKey = key }
         clientId = caller
         privacyDeclined = false
         initialized = true
@@ -208,6 +218,12 @@ public final class FlutterAmapPositionPlugin: NSObject, FlutterPlugin, AMapLocat
         }
     }
 
+    static func coordinateSystem(for coordinate: CLLocationCoordinate2D) -> String {
+        // AMap returns GCJ-02 in the region identified by its location SDK.
+        // A negative result also covers unclassified regions such as Taiwan.
+        AMapLocationDataAvailableForCoordinate(coordinate) ? "GCJ02" : "UNKNOWN"
+    }
+
     private func receive(_ request: Request, _ location: CLLocation?) {
         guard active === request else { return }
         guard let location = location, CLLocationCoordinate2DIsValid(location.coordinate),
@@ -220,8 +236,7 @@ public final class FlutterAmapPositionPlugin: NSObject, FlutterPlugin, AMapLocat
             "longitude": location.coordinate.longitude,
             "horizontalAccuracy": location.horizontalAccuracy,
             "timestamp": Int64(location.timestamp.timeIntervalSince1970 * 1000),
-            // CLLocation provides no AMap coordinate-system flag.
-            "coordinateSystem": "UNKNOWN"
+            "coordinateSystem": Self.coordinateSystem(for: location.coordinate)
         ]
         if let id = request.id {
             channel.invokeMethod("position", arguments: ["id": id, "fix": fix])

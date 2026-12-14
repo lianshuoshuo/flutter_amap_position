@@ -71,6 +71,7 @@ class _LocationPageState extends State<_LocationPage> {
       AMapLocationErrorCode.invalidArgument =>
         _apiKey.isEmpty ? '还没有配置 AMAP_API_KEY' : '定位参数无效',
       AMapLocationErrorCode.unsupportedPlatform => '此平台不支持高德定位',
+      AMapLocationErrorCode.initializationConflict => '地图和定位需要使用同一个高德 Key',
     };
     setState(() {
       final nativeCode = error.nativeCode;

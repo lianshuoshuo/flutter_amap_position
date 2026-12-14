@@ -6,5 +6,9 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": {},
+  "overrides": {
+    "@amap/amap_lbs_common": "11.2.1",
+    "@amap/amap_lbs_location": "11.2.1"
+  }
 }

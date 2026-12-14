@@ -1,4 +1,4 @@
-/// Coordinate reference system reported for an individual location fix.
+/// Coordinate reference system of a fix, or unknown when undetermined.
 enum AMapCoordinateSystem { gcj02, wgs84, unknown }
 
 /// One native location fix. [timestamp] is in UTC.
@@ -74,6 +74,7 @@ enum AMapLocationErrorCode {
   cancelled,
   invalidArgument,
   unsupportedPlatform,
+  initializationConflict,
 }
 
 final class AMapLocationException implements Exception {
@@ -103,6 +104,8 @@ final class AMapLocationException implements Exception {
         'cancelled' => AMapLocationErrorCode.cancelled,
         'invalid_argument' => AMapLocationErrorCode.invalidArgument,
         'unsupported_platform' => AMapLocationErrorCode.unsupportedPlatform,
+        'initialization_conflict' =>
+          AMapLocationErrorCode.initializationConflict,
         _ => AMapLocationErrorCode.sdkFailure,
       },
       nativeCode: nativeCode is num ? nativeCode.toInt() : null,

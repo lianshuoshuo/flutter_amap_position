@@ -70,6 +70,39 @@ void main() {
     expect(location.coordinateSystem, AMapCoordinateSystem.gcj02);
   });
 
+  test('shared SDK key conflicts are reported explicitly', () async {
+    messenger.setMockMethodCallHandler(_channel, (_) async {
+      throw PlatformException(code: 'initialization_conflict');
+    });
+    await expectLater(
+      AMapLocation.initialize(apiKey: 'other', privacyAgreed: true),
+      throwsA(hasCode(AMapLocationErrorCode.initializationConflict)),
+    );
+  });
+
+  test(
+    'an old one-shot reply stays invalid after consent is restored',
+    () async {
+      final pending = Completer<Object>();
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'getCurrentPosition') return pending.future;
+        if (call.arguments['privacyAgreed'] == false) {
+          throw PlatformException(code: 'privacy_not_agreed');
+        }
+        return null;
+      });
+      final refused = throwsA(hasCode(AMapLocationErrorCode.privacyNotAgreed));
+      final fix = expectLater(AMapLocation.getCurrentPosition(), refused);
+      await expectLater(
+        AMapLocation.initialize(apiKey: '', privacyAgreed: false),
+        refused,
+      );
+      await AMapLocation.initialize(apiKey: 'test', privacyAgreed: true);
+      pending.complete(_fix);
+      await fix;
+    },
+  );
+
   test(
     'one-shot preserves WGS84 and leaves unlabelled fixes unknown',
     () async {
@@ -268,6 +301,49 @@ void main() {
       started.complete();
     },
   );
+
+  for (final code in ['privacy_not_agreed', 'not_in_foreground', 'withdraw']) {
+    test('a paused subscription drops buffered fixes on $code', () async {
+      late String id;
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'startUpdates') id = call.arguments['id'] as String;
+        if (call.method == 'initialize') {
+          throw PlatformException(code: 'privacy_not_agreed');
+        }
+        return null;
+      });
+      final positions = <AMapLocationFix>[];
+      final errors = <Object>[];
+      final done = Completer<void>();
+      final subscription = AMapLocation.watchPosition().listen(
+        positions.add,
+        onError: errors.add,
+        onDone: done.complete,
+      )..pause();
+      await event('position', {'id': id, 'fix': _fix});
+      if (code == 'withdraw') {
+        await expectLater(
+          AMapLocation.initialize(apiKey: '', privacyAgreed: false),
+          throwsA(hasCode(AMapLocationErrorCode.privacyNotAgreed)),
+        );
+        await event('position', {'id': id, 'fix': _fix});
+      } else {
+        await event('positionError', {'id': id, 'code': code});
+      }
+      await AMapLocation.stop();
+      subscription.resume();
+      await done.future;
+      expect(positions, isEmpty);
+      expect(
+        errors.single,
+        hasCode(
+          code == 'not_in_foreground'
+              ? AMapLocationErrorCode.notInForeground
+              : AMapLocationErrorCode.privacyNotAgreed,
+        ),
+      );
+    });
+  }
 
   test(
     'native terminal error ends the stream with its own session ID',

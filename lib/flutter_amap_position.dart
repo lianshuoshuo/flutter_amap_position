@@ -21,6 +21,7 @@ abstract final class AMapLocation {
   );
   static final _clientId = DateTime.now().microsecondsSinceEpoch.toString();
   static int _nextWatchId = 0;
+  static int _revocations = 0;
   static _WatchSession? _watch;
   static Future<void>? _stopping;
 
@@ -31,11 +32,23 @@ abstract final class AMapLocation {
   static Future<void> initialize({
     required String apiKey,
     required bool privacyAgreed,
-  }) => _invoke<void>('initialize', {
-    'apiKey': apiKey,
-    'privacyAgreed': privacyAgreed,
-    'clientId': _clientId,
-  });
+  }) {
+    if (!privacyAgreed) {
+      _revocations++;
+      final watch = _watch;
+      if (watch != null) {
+        _fail(
+          watch,
+          const AMapLocationException(AMapLocationErrorCode.privacyNotAgreed),
+        );
+      }
+    }
+    return _invoke<void>('initialize', {
+      'apiKey': apiKey,
+      'privacyAgreed': privacyAgreed,
+      'clientId': _clientId,
+    });
+  }
 
   /// Requests one fix. The native request is released on completion or timeout.
   ///
@@ -47,9 +60,13 @@ abstract final class AMapLocation {
     if (milliseconds < 1 || milliseconds > 0x7fffffff) {
       throw const AMapLocationException(AMapLocationErrorCode.invalidArgument);
     }
+    final generation = _revocations;
     final value = await _invoke<Object>('getCurrentPosition', {
       'timeoutMs': milliseconds,
     });
+    if (generation != _revocations) {
+      throw const AMapLocationException(AMapLocationErrorCode.privacyNotAgreed);
+    }
     return AMapLocationFix.fromPlatform(value);
   }
 
@@ -137,6 +154,7 @@ abstract final class AMapLocation {
   static void _fail(_WatchSession watch, AMapLocationException error) {
     if (!identical(watch, _watch)) return;
     _watch = null;
+    watch.stopped = true;
     watch.events.addError(error);
     unawaited(watch.events.close());
   }

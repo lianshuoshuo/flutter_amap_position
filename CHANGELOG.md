@@ -1,3 +1,10 @@
+## 未发布
+
+- 会话结束时丢弃缓冲位置，撤回同意后拦截旧的单次结果并通知原生 SDK。
+- iOS 根据高德定位 SDK 的区域判断标注 GCJ-02，无法判断时保留 unknown。
+- iOS 检查共享 Key。使用穷举 switch 的宿主需处理新增的 `AMapLocationErrorCode.initializationConflict`。
+- 鸿蒙示例锁定 common、location 为 11.2.1。
+
 ## 0.0.2
 
 - 将 pub.dev 包页面的仓库链接直接指向 `lianshuoshuo/flutter_amap_position`。

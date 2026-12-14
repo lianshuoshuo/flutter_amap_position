@@ -44,7 +44,7 @@ flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 pod 'AMapLocation', :podspec => '.symlinks/plugins/flutter_amap_position/ios/sdk/AMapLocation.podspec.json'
 ```
 
-**HarmonyOS NEXT** 在宿主 entry 的 `module.json5` 中声明 `ohos.permission.APPROXIMATELY_LOCATION` 和 `ohos.permission.LOCATION`，分别填写权限用途 `reason` 和 `usedScene.when: "inuse"`，由宿主请求授权。在工程的 `build-profile.json5` 产品配置里启用 `buildOption.strictMode.useNormalizedOHMUrl`。可直接参考 [示例权限配置](example/ohos/entry/src/main/module.json5) 和 [构建配置](example/ohos/build-profile.json5)。
+**HarmonyOS NEXT** 在宿主 entry 的 `module.json5` 中声明 `ohos.permission.APPROXIMATELY_LOCATION` 和 `ohos.permission.LOCATION`，分别填写权限用途 `reason` 和 `usedScene.when: "inuse"`，由宿主请求授权。在工程的 `build-profile.json5` 产品配置里启用 `buildOption.strictMode.useNormalizedOHMUrl`。在宿主 `ohos/oh-package.json5` 的 `overrides` 中固定 common 和 location 为 `11.2.1`，防止 OHPM 合并间接依赖时升级。参考 [示例权限配置](example/ohos/entry/src/main/module.json5)、[构建配置](example/ohos/build-profile.json5) 和 [版本配置](example/ohos/oh-package.json5)。
 
 ## 初始化
 
@@ -92,6 +92,8 @@ await subscription.cancel();
 
 开始监听时才启用原生定位，回调频率取决于系统和 SDK。同一时间只运行一个单次请求或一个持续会话。重复启动或并发请求会收到 `busy`，当前会话继续运行。停止和取消订阅都会释放会话，迟到的回调会被丢弃。后台、原生出错或撤回同意会结束会话，回到前台后由宿主重新启动。
 
+在当前源码中，用户撤回同意时调用 `AMapLocation.initialize(apiKey: '', privacyAgreed: false)`，处理预期的 `privacyNotAgreed` 并清除宿主保存的位置。暂停中的订阅恢复后只收到终止错误和结束通知。撤回前发起的单次请求也无法再返回位置。单独调用 `stop()` 只停止持续定位。
+
 ### 错误
 
 捕获 `AMapLocationException` 后根据 `code` 给用户提示。SDK 有提供原生错误码时，可读 `nativeCode` 和 `nativeDomain`。
@@ -99,6 +101,7 @@ await subscription.cancel();
 | `code` | 含义 |
 | --- | --- |
 | `notInitialized` / `privacyNotAgreed` | 还未初始化 / 用户未同意隐私政策 |
+| `initializationConflict` | iOS 共享服务已配置其他 Key，请统一地图和定位的 Key |
 | `permissionDenied` / `locationServicesDisabled` | 应用没有所需的定位权限 / 手机的系统定位开关关闭 |
 | `timeout` / `sdkFailure` | 请求超时 / 原生 SDK 报错或给出无效位置 |
 | `busy` / `notInForeground` | 已有定位请求 / 应用离开前台 |
@@ -107,6 +110,8 @@ await subscription.cancel();
 
 ## 与地图一起使用
 
-先看每条位置的 `coordinateSystem`。只有 `gcj02` 可以直接用于地图插件的坐标参数。Android 读取 SDK 的 `getCoordType()`，HarmonyOS NEXT 读取返回值中的 `coordType`，缺失时返回 `unknown`。高德说明中国大陆及港澳台通常返回 GCJ-02，海外返回 WGS84。iOS 的回调对象没有逐次坐标系字段，插件保留原始坐标并标记为 `unknown`。 [高德坐标说明](https://lbs.amap.com/faq/advisory/others/39840/) · [Android 定位结果 API](https://a.amap.com/lbs/static/unzip/Android_Location_Doc/com/amap/api/location/AMapLocation.html) · [iOS 回调 API](https://a.amap.com/lbs/static/unzip/iOS_Location_Doc/interface_a_map_location_manager.html)
+先看每条位置的 `coordinateSystem`。只有 `gcj02` 可以直接用于地图插件的坐标参数。Android 读取 SDK 的 `getCoordType()`，HarmonyOS NEXT 读取返回值中的 `coordType`，缺失时返回 `unknown`。[Android 定位结果 API](https://a.amap.com/lbs/static/unzip/Android_Location_Doc/com/amap/api/location/AMapLocation.html)
+
+iOS 回调没有逐点坐标系字段。当前源码结合[高德坐标说明](https://lbs.amap.com/faq/advisory/others/39840/)和[定位 SDK 区域判断](https://a.amap.com/lbs/static/unzip/iOS_Location_Doc/_a_map_location_common_obj_8h.html)，仅对 SDK 判断位于中国大陆、香港或澳门的点标记 `gcj02`。其余点保留 `unknown`，因为该区域判断未覆盖所有返回高德坐标的地区。原始经纬度保持不变，边界附近的判断仍需实测。
 
 [两包共装与标记示例](doc/COEXISTENCE.md) · [第三方依赖与原生 SDK](THIRD_PARTY_NOTICES.md) · [验证记录](doc/VERIFICATION.md)
